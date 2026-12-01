@@ -15,7 +15,7 @@ export function dbPath(): string {
   return join(stateDir(), 'buddy.db');
 }
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 let handle: DatabaseSync | null = null;
 let handlePath = '';
@@ -89,6 +89,7 @@ function migrate(db: DatabaseSync): void {
     if (from < 6) migrateV6(db);
     if (from < 7) migrateV7(db);
     if (from < 8) migrateV8(db);
+    if (from < 9) migrateV9(db);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec('COMMIT');
   } catch (err) {
@@ -392,4 +393,98 @@ function migrateV5(db: DatabaseSync): void {
         FROM events
        GROUP BY 1;
   `);
+}
+
+/**
+ * The second brain: an index over markdown memories, their version history, and a
+ * searchable copy of every observation.
+ *
+ * Everything here is additive, because a tag-pinned older server keeps reading
+ * this file after it migrates (see many-servers-one-database). Nothing existing is
+ * rebuilt or dropped, and the one new column on `events` is nullable so an older
+ * server inserting without it is still writing a valid row.
+ *
+ * `memories` is derived from files and can be rebuilt from them. `memory_versions`
+ * cannot — the memory directories are git-ignored, so the database is the only
+ * place history can live.
+ *
+ * Episodes are indexed by a trigger rather than in recordEvent() on purpose: a
+ * trigger lives in the database, so an older server that knows nothing about the
+ * brain still keeps the index current every time it records an observation.
+ */
+function migrateV9(db: DatabaseSync): void {
+  const columns = db.prepare('PRAGMA table_info(events)').all() as { name: string }[];
+  if (!columns.some((c) => c.name === 'project_root')) {
+    db.exec('ALTER TABLE events ADD COLUMN project_root TEXT');
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS memories (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      path         TEXT    NOT NULL UNIQUE,
+      source       TEXT    NOT NULL,
+      project_root TEXT    NOT NULL DEFAULT '',
+      slug         TEXT    NOT NULL,
+      title        TEXT    NOT NULL DEFAULT '',
+      description  TEXT    NOT NULL DEFAULT '',
+      kind         TEXT    NOT NULL DEFAULT '',
+      body         TEXT    NOT NULL DEFAULT '',
+      links        TEXT    NOT NULL DEFAULT '[]',
+      hash         TEXT    NOT NULL DEFAULT '',
+      mtime        INTEGER NOT NULL DEFAULT 0,
+      status       TEXT    NOT NULL DEFAULT 'active',
+      reason       TEXT    NOT NULL DEFAULT '',
+      created_at   INTEGER NOT NULL,
+      updated_at   INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS memories_scope ON memories (source, project_root, status);
+    CREATE INDEX IF NOT EXISTS memories_slug ON memories (slug);
+
+    CREATE TABLE IF NOT EXISTS memory_versions (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      memory_id   INTEGER NOT NULL,
+      version     INTEGER NOT NULL,
+      at          INTEGER NOT NULL,
+      title       TEXT    NOT NULL,
+      description TEXT    NOT NULL,
+      kind        TEXT    NOT NULL,
+      body        TEXT    NOT NULL,
+      hash        TEXT    NOT NULL,
+      UNIQUE (memory_id, version)
+    );
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts
+      USING fts5(title, description, body, tokenize = 'porter unicode61');
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS events_fts
+      USING fts5(summary, tokenize = 'porter unicode61');
+
+    CREATE TRIGGER IF NOT EXISTS events_fts_insert AFTER INSERT ON events
+      WHEN NEW.kind != 'milestone'
+    BEGIN
+      INSERT INTO events_fts (rowid, summary) VALUES (NEW.id, NEW.summary);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS events_fts_delete AFTER DELETE ON events
+    BEGIN
+      DELETE FROM events_fts WHERE rowid = OLD.id;
+    END;
+
+    INSERT INTO events_fts (rowid, summary)
+      SELECT id, summary FROM events
+       WHERE kind != 'milestone' AND id NOT IN (SELECT rowid FROM events_fts);
+
+    -- One row per repo whose related_repos block the user has approved, keyed to
+    -- the hash of that block so any later edit makes the edges pending again.
+    CREATE TABLE IF NOT EXISTS brain_approvals (
+      project_root TEXT    PRIMARY KEY,
+      block_hash   TEXT    NOT NULL,
+      approved_at  INTEGER NOT NULL
+    );
+  `);
+
+  // Purge must erase, not merely unlink: with secure-delete on, FTS5 overwrites
+  // removed tokens in its segments instead of leaving them for a later merge.
+  db.exec(`INSERT INTO memories_fts (memories_fts, rank) VALUES ('secure-delete', 1)`);
+  db.exec(`INSERT INTO events_fts (events_fts, rank) VALUES ('secure-delete', 1)`);
 }

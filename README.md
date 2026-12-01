@@ -156,6 +156,9 @@ point both at the one you actually keep.
 | `buddy_observe` | `summary`, optional `kind`, optional `skills_used` | Records a task, grants XP, reacts, and may suggest a skill. |
 | `buddy_skills` | — | Lists discovered skills, usage, and what you reach for per task kind. |
 | `buddy_rename` | `name` | Renames the buddy. Progress and personality untouched. |
+| `buddy_recall` | `query` or `id`, optional `scope`, optional `limit` | Searches the second brain: memories and past work. |
+| `buddy_remember` | `scope`, `name`, `description`, `body`, `kind`, optional `id` | Writes a durable fact as a markdown memory. Refuses credentials. |
+| `buddy_forget` | `id` | Archives a memory: out of recall, history kept. |
 
 Add this to `~/.claude/CLAUDE.md` so Claude uses it:
 
@@ -172,6 +175,99 @@ to do and load any skill it ranks highly.
 
 At the start of each conversation, call `buddy_status`.
 ```
+
+## Second brain
+
+The buddy remembers what you and your agents learned, and finds it again.
+
+**Memories are markdown files.** That's the source of truth: you can read, diff
+and delete them by hand. Each kind has its own home:
+
+| Kind | Location |
+| --- | --- |
+| Project memories | `<repo>/.dragon-buddy/memories/` (the directory git-ignores itself) |
+| Global memories, about you | `~/.buddy-mcp/memories/` |
+| Claude Code's own auto-memory | `~/.claude/projects/*/memory/`, indexed **read-only** |
+
+The database indexes them with SQLite FTS5 (BM25, porter stemming) and keeps
+each memory's version history, which nothing else can hold because the
+directories are git-ignored. Every past observation is searchable too, as an
+episode.
+
+**Recall** searches, in ranked order:
+
+1. this project's memories;
+2. the repos its `.dragon-buddy/config.json` declares under `related_repos`
+   (`consumer` and `fork-parent`; one hop, never transitive);
+3. global memories;
+4. episodes.
+
+An agent can narrow that scope, never widen it. The "every project" scope exists
+only in the UI.
+
+**Related repos need your approval.** That config file is committed, so a PR
+could point it at a private sibling repo, and a session opened on that checkout
+would pull your local memories into its context. Nothing declared there is
+searched until you approve it:
+
+```sh
+buddy-import brain allow          # in the declaring repo; shows each edge's resolved path
+buddy-import brain allow --yes    # approves exactly that block
+```
+
+An edge's name is whatever the config says, so decide on the path it resolves
+to, not on a familiar name. The approval is bound to a hash of the block, so any edit to it asks again. A
+`distinct-project` relation is a "do not confuse with" edge and is never
+searched.
+
+**What goes in:**
+
+- **Agent writes:** only `buddy_remember`, which refuses anything shaped like a
+  credential (key prefixes, PEM blocks, JWTs, credentials in URLs, high-entropy
+  tokens).
+- **Hand edits:** a file edited by hand that trips the same check is kept out of
+  the index, stored with its name only.
+- **Transcripts:** never mined.
+
+The check is a pattern list. It is a seatbelt, not a vault.
+
+**Forgetting.** An agent can only archive: the file moves to `.archive/`.
+Erasing is yours alone:
+
+```sh
+buddy-import brain purge <id> --yes   # file, every version, FTS tokens, VACUUM, WAL
+buddy-import brain compact            # finish the erase if another session held it up
+```
+
+`purge` says plainly when another open session kept the text in the WAL, and
+exits 2. Claude Code's own memory files are never deleted by the brain: delete
+the file, then purge its history. Deleting a memory file by hand removes its
+text from the index; its version history stays until you purge it.
+
+Memories are read and written only through real directories. If
+`.dragon-buddy/`, `memories/` or `.archive/` is a symlink, it is skipped, and
+nothing is written through it.
+
+**The UI.** Run `buddy-import serve` and open `http://127.0.0.1:8787/`. It has
+three views:
+
+- **Search**, with version history and backlinks.
+- **Graph:** a TheBrain-style plex, with parents above, children below and
+  `[[links]]` to the side. Pending related repos appear dashed, alongside the
+  `allow` command that approves them.
+- **Timeline** of past work.
+
+How it is locked down:
+
+- It is read-only and binds loopback only; there is no `--host`.
+- Brain routes refuse any `Host` other than `127.0.0.1:<port>` or
+  `localhost:<port>`. That is what stops a website from reading it through
+  DNS rebinding.
+- The page runs under a CSP that allows same-origin script only, and renders
+  memory text strictly as text.
+
+`buddy-import brain index <repo>...` adds repos to the UI's "Everything" view
+without opening a session in each.
 
 ## Skills
 
@@ -290,7 +386,9 @@ native modules**, so a Node major upgrade can't leave it unloadable. Set
 `BUDDY_HOME` to relocate.
 
 Tables: `buddy` (single row, enforced by a CHECK constraint), `events`
-(append-only history), `milestones`, `skills`, `skill_uses`, `nudges`. All
+(append-only history), `milestones`, `skills`, `skill_uses`, `nudges`, and for
+the second brain `memories`, `memory_versions`, `brain_approvals` and two FTS5
+indexes. All
 times are epoch-millisecond integers — SQLite's `CURRENT_TIMESTAMP` is a
 zone-less UTC string that JavaScript parses as *local* time, which is a real
 bug worth designing out.
@@ -396,7 +494,7 @@ from it — stages here are level-based anyway.
 
 ```sh
 npm run build
-npm test     # 208 tests: engine, storage, skills, scoping, advice, presence, backfill, import, rescue, serve, hardening, end-to-end MCP
+npm test     # engine, storage, skills, scoping, advice, presence, backfill, import, rescue, serve, brain, hardening, end-to-end MCP
 ```
 
 ## Versioning and releases

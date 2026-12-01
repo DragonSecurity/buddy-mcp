@@ -2,6 +2,55 @@
 
 Notable changes to the server. Versions track `package.json`.
 
+## Unreleased
+
+The buddy becomes a second brain. Spec, abuse cases and the reasoning behind
+each decision: `.dragon-buddy/reports/2026-12-01-spec-second-brain.md`.
+
+### Added
+
+- `buddy_recall`, `buddy_remember` and `buddy_forget`.
+  - Markdown memories, project or global, indexed with SQLite FTS5 and
+    versioned in the database.
+  - Claude Code's auto-memory is indexed read-only.
+  - Past observations are searchable as episodes.
+- `related_repos` in `.dragon-buddy/config.json` becomes a recall scope, gated
+  by `buddy-import brain allow`. The approval is bound to a hash of the block.
+- `buddy-import brain purge <id> --yes`, the only real delete;
+  `buddy-import brain compact`, which finishes an erase another session held up;
+  and `buddy-import brain index <repo>...`.
+- `buddy-import serve` is now a browser UI: search, a plex graph of projects and
+  memories, and a timeline.
+- Schema v9, all additive:
+  - `memories`, `memory_versions`, `brain_approvals`, `memories_fts`,
+    `events_fts`.
+  - A trigger that indexes new events, so older servers sharing the database
+    keep the index current.
+  - A nullable `events.project_root`.
+
+### Removed
+
+- `serve --host`. The server now serves memories and only ever binds
+  127.0.0.1. Passing `--host` exits with an error rather than being silently
+  ignored.
+- `/` no longer aliases `/status`. It serves the UI; `/status` is unchanged.
+
+### Security
+
+- Brain routes answer only a loopback peer whose `Host` is `127.0.0.1:<port>` or
+  `localhost:<port>`, which defeats DNS rebinding.
+- Strict CSP, no CORS, GET/HEAD only.
+- Credential-shaped text is refused on write, and kept out of the index when it
+  appears in a file.
+- Memories are read and written only through real directories. A symlinked
+  `.dragon-buddy/`, `memories/` or `.archive/` is skipped, and rewrites use
+  `O_NOFOLLOW`.
+- `brain allow` shows each edge's resolved path and approves only with `--yes`.
+- The project root never climbs above a `.git`.
+- Requests a browser marks cross-site are refused.
+- An independent review found nine issues before release, all fixed:
+  `.dragon-buddy/reports/2026-12-01-review-second-brain.md`.
+
 ## 2.4.1
 
 Score each observation against one regex per kind, not a fresh one per clause.
