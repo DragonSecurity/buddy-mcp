@@ -11,7 +11,7 @@ before(() => {
 });
 after(() => rmSync(home, { recursive: true, force: true }));
 
-const { buildStatus, serve, DEFAULT_HOST, DEFAULT_PORT } = await import('../dist/serve.js');
+const { buildStatus, serve, HOST, DEFAULT_PORT } = await import('../dist/serve.js');
 const { load, peek, save } = await import('../dist/state.js');
 const { getDb, closeDb } = await import('../dist/db.js');
 const { DRAIN_PER_HOUR, SESSION_GAP_HOURS } = await import('../dist/engine.js');
@@ -39,7 +39,7 @@ async function get(server, path) {
 }
 
 async function withServer(fn) {
-  const server = await serve({ port: 0, host: '127.0.0.1' });
+  const server = await serve({ port: 0 });
   try {
     await fn(server);
   } finally {
@@ -236,8 +236,15 @@ describe('http surface', () => {
     });
   });
 
-  it('defaults to loopback', () => {
-    assert.equal(DEFAULT_HOST, '127.0.0.1');
+  it('binds loopback only, even when asked for something else', async () => {
+    assert.equal(HOST, '127.0.0.1');
     assert.equal(typeof DEFAULT_PORT, 'number');
+    // The LAN option is gone; a caller still passing it must not get it back.
+    const server = await serve({ port: 0, host: '0.0.0.0' });
+    try {
+      assert.equal(server.address().address, '127.0.0.1');
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
   });
 });

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { backfillFromTranscripts, TRANSCRIPT_ROOT } from './backfill.js';
 import { CLAUDE_JSON, FIORA_DB, importFromFiora, rescueOriginal } from './import.js';
-import { DEFAULT_HOST, DEFAULT_PORT, serve } from './serve.js';
+import { approveRelated, BrainError, compact, indexRepos, projectRoot, purge, readRelated } from './brain.js';
+import { DEFAULT_PORT, HOST, serve } from './serve.js';
 import { statePath } from './state.js';
 import { PERSONALITY_IDS } from './types.js';
 import type { PersonalityId } from './types.js';
@@ -15,22 +16,25 @@ function main(): void {
   const cmd = process.argv[2];
 
   if (cmd === 'serve') {
+    if (process.argv.includes('--host')) {
+      process.stderr.write(
+        '--host was removed: serve now exposes your memories, so it only ever binds loopback.\n',
+      );
+      process.exit(1);
+    }
     const port = Number(flag('port') ?? DEFAULT_PORT);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       process.stderr.write(`Invalid --port "${flag('port')}". Expected 1-65535.\n`);
       process.exit(1);
     }
-    const host = flag('host') ?? DEFAULT_HOST;
 
-    serve({ port, host }).then(
+    serve({ port }).then(
       (server) => {
         process.stdout.write(
           [
-            `buddy-mcp serve — read-only status on http://${host}:${port}/status`,
+            `buddy-mcp serve — brain UI on http://${HOST}:${port}/`,
             `  reading ${statePath()}`,
-            host === DEFAULT_HOST
-              ? '  bound to loopback; pass --host 0.0.0.0 to reach it from the LAN'
-              : `  bound to ${host} — reachable from the LAN, and unauthenticated`,
+            '  loopback only; open it at that exact address (other hostnames are refused)',
             '',
           ].join('\n'),
         );
@@ -40,10 +44,15 @@ function main(): void {
       },
       (err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`Could not listen on ${host}:${port} — ${msg}\n`);
+        process.stderr.write(`Could not listen on ${HOST}:${port} — ${msg}\n`);
         process.exit(1);
       },
     );
+    return;
+  }
+
+  if (cmd === 'brain') {
+    brain(process.argv[3], process.argv.slice(4));
     return;
   }
 
@@ -88,14 +97,27 @@ function main(): void {
         '  buddy-import rescue [--identity <path>] [--events <path|none>]',
         '                      [--personality <id>] [--force]',
         '  buddy-import backfill [--dry-run] [--tolerance <seconds>] [--from <dir>]',
-        '  buddy-import serve [--port <n>] [--host <addr>]',
+        '  buddy-import serve [--port <n>]',
+        '  buddy-import brain allow [<repo>] [--yes]',
+        '  buddy-import brain purge <id> --yes',
+        '  buddy-import brain compact',
+        '  buddy-import brain index <repo>...',
         '',
-        'serve    Expose the buddy read-only over HTTP, for a display or',
-        '         dashboard to poll. Never writes — polling it does not keep',
-        '         the buddy awake or feed its streak.',
+        'serve    Browse the brain — search, graph, timeline — in a browser.',
+        `         Loopback only (${HOST}). Never changes the buddy: browsing does`,
+        '         not keep it awake or feed its streak.',
         `  --port         listen port (default: ${DEFAULT_PORT})`,
-        `  --host         bind address (default: ${DEFAULT_HOST}, loopback only)`,
-        '                 use 0.0.0.0 to reach it from the LAN — unauthenticated',
+        '',
+        'brain allow  Let recall in <repo> (default: this one) search the repos',
+        '             its .dragon-buddy/config.json declares in related_repos.',
+        '             Shows each resolved path; --yes approves that exact block,',
+        '             and editing it asks again.',
+        'brain purge  Erase a memory for good: file, versions, index, free pages.',
+        '             Agents can only archive; this is the only real delete.',
+        '             For Claude Code memory, delete the file first.',
+        'brain compact  Finish an erase that another open session held up.',
+        'brain index  Add repos to the UI\'s "Everything" view without opening',
+        '             a session in each.',
         '',
         'backfill Recover real task descriptions for imported history by',
         "         matching Claude Code's transcripts to stored events by time.",
@@ -177,6 +199,80 @@ function main(): void {
     );
   } catch (err) {
     process.stderr.write(`Import failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  }
+}
+
+function brain(sub: string | undefined, args: string[]): void {
+  const now = new Date();
+  try {
+    if (sub === 'allow') {
+      const yes = args.includes('--yes');
+      const target = args.find((a) => a !== '--yes');
+      const root = projectRoot(target ?? process.cwd());
+      // Show first, approve second: an edge's name is whatever the config says, so
+      // the decision has to rest on the resolved path, not on a familiar name.
+      const r = yes ? approveRelated(root, now) : readRelated(root);
+      if (!r.hash) throw new BrainError(`No related_repos declared in ${root}/.dragon-buddy/config.json.`);
+      const lines = [yes ? `Approved related_repos for ${root}:` : `related_repos declared by ${root}:`, ''];
+      for (const e of r.edges) {
+        const joins = (e.relation === 'consumer' || e.relation === 'fork-parent') && e.root;
+        const shown = !yes && joins ? 'would join' : e.status;
+        lines.push(`  ${shown.padEnd(10)} ${e.name} (${e.relation || 'no relation'})`);
+        lines.push(`             ${e.root ? `→ ${e.root}` : e.problem}`);
+      }
+      lines.push(
+        '',
+        yes
+          ? 'Approved edges join recall in that repo until the block changes.'
+          : 'Approving lets recall in this repo search the memories at every "would join" path above.\n' +
+              `If each path is one you expect, run: buddy-import brain allow ${target ? `${target} ` : ''}--yes`,
+        'Negative, excluded and unresolved edges are never searched.',
+        '',
+      );
+      process.stdout.write(lines.join('\n'));
+      return;
+    }
+
+    if (sub === 'purge') {
+      const id = Number(args[0]);
+      if (!Number.isInteger(id) || id < 1) throw new BrainError('Usage: buddy-import brain purge <id> --yes');
+      if (!args.includes('--yes')) {
+        throw new BrainError(`This erases memory #${id} permanently — the file and its history. Re-run with --yes.`);
+      }
+      const { row, erased, detail } = purge(id);
+      process.stdout.write(
+        [
+          `Purged #${id} ${row.slug}.`,
+          row.source === 'claude-memory' ? '  (its file was already deleted)' : `  deleted ${row.path}`,
+          erased
+            ? '  index, versions, free pages and WAL erased'
+            : `  index and versions deleted, but NOT yet erased from disk: ${detail}.\n  Close other Claude Code sessions, then run: buddy-import brain compact`,
+          '',
+        ].join('\n'),
+      );
+      if (!erased) process.exitCode = 2;
+      return;
+    }
+
+    if (sub === 'compact') {
+      const { erased, detail } = compact();
+      process.stdout.write(erased ? 'Free pages and WAL erased.\n' : `Not finished: ${detail}.\n`);
+      if (!erased) process.exitCode = 2;
+      return;
+    }
+
+    if (sub === 'index') {
+      if (args.length === 0) throw new BrainError('Usage: buddy-import brain index <repo>...');
+      for (const r of indexRepos(args, now)) {
+        process.stdout.write(`  ${r.ok ? 'indexed' : 'skipped'}  ${r.root}${r.problem ? ` — ${r.problem}` : ''}\n`);
+      }
+      return;
+    }
+
+    throw new BrainError('Usage: buddy-import brain allow [<repo>] [--yes] | purge <id> --yes | compact | index <repo>...');
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
   }
 }

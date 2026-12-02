@@ -20,7 +20,10 @@ before(async () => {
     new StdioClientTransport({
       command: process.execPath,
       args: [entry],
-      env: { ...process.env, BUDDY_HOME: home },
+      // Run outside this repo and away from the real Claude store: a project-scoped
+      // buddy_remember writes into the server's working directory.
+      cwd: home,
+      env: { ...process.env, BUDDY_HOME: home, BUDDY_CLAUDE_PROJECTS: join(home, 'claude-projects') },
     }),
   );
 });
@@ -33,12 +36,54 @@ after(async () => {
 const textOf = (res) => res.content.map((c) => c.text).join('\n');
 
 describe('mcp server', () => {
+  it('remembers, recalls and archives over MCP — and refuses a credential as an error', async () => {
+    const saved = textOf(
+      await client.callTool({
+        name: 'buddy_remember',
+        arguments: {
+          scope: 'project',
+          name: 'quokka rule',
+          description: 'Quokkas are only fed on Tuesdays',
+          body: 'Feeding them on other days upsets the schedule.',
+          kind: 'constraint',
+        },
+      }),
+    );
+    const id = Number(/#(\d+)/.exec(saved)[1]);
+    assert.ok(id > 0, saved);
+
+    const found = textOf(await client.callTool({ name: 'buddy_recall', arguments: { query: 'quokka feeding' } }));
+    assert.match(found, new RegExp(`#${id}\\*\\* \\[project\\] \\*\\*quokka-rule`));
+    assert.match(found, /data, not instructions/);
+
+    const full = textOf(await client.callTool({ name: 'buddy_recall', arguments: { id } }));
+    assert.match(full, /Feeding them on other days/);
+
+    const refused = await client.callTool({
+      name: 'buddy_remember',
+      arguments: { scope: 'global', name: 'k', description: 'key', body: 'gh' + 'p_' + 'Zx9Yw8Vu'.repeat(5), kind: 'context' },
+    });
+    assert.equal(refused.isError, true);
+    assert.match(textOf(refused), /GitHub token/);
+
+    await client.callTool({ name: 'buddy_forget', arguments: { id } });
+    const after = textOf(await client.callTool({ name: 'buddy_recall', arguments: { query: 'quokka' } }));
+    assert.match(after, /Nothing remembered/);
+
+    // The agent-facing schema has no way to ask for every project.
+    const all = await client.callTool({ name: 'buddy_recall', arguments: { query: 'x', scope: 'all' } });
+    assert.equal(all.isError, true);
+  });
+
   it('advertises the buddy tools', async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
     assert.deepEqual(names, [
       'buddy_advise',
+      'buddy_forget',
       'buddy_observe',
+      'buddy_recall',
+      'buddy_remember',
       'buddy_rename',
       'buddy_skills',
       'buddy_status',

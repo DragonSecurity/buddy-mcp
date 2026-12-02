@@ -320,10 +320,16 @@ function syncMilestones(db: DatabaseSync, milestones: Milestone[]): void {
 }
 
 /** Append-only history. This is what per-skill and per-kind stats are built on. */
-export function recordEvent(kind: string, xp: number, summary: string, now: Date): void {
+export function recordEvent(
+  kind: string,
+  xp: number,
+  summary: string,
+  now: Date,
+  projectRoot: string | null = null,
+): void {
   getDb()
-    .prepare('INSERT INTO events (at, kind, xp, summary) VALUES (?, ?, ?, ?)')
-    .run(now.getTime(), kind, xp, summary.slice(0, 500));
+    .prepare('INSERT INTO events (at, kind, xp, summary, project_root) VALUES (?, ?, ?, ?, ?)')
+    .run(now.getTime(), kind, xp, summary.slice(0, 500), projectRoot);
 }
 
 export { PERSONALITIES };

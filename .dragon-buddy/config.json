@@ -11,7 +11,7 @@
     "data_store": "SQLite at $BUDDY_HOME, defaulting to ~/.buddy-mcp. Deliberately not ~/.buddy, which belongs to @fiorastudio/buddy."
   },
   "related_repos": {
-    "_comment": "Repos this one is meaningfully entangled with. Declared, never inferred from disk adjacency -- ~/projects/DragonSecurity has 85 sibling directories and proximity means nothing. `path` is relative to this repo root and is the only field anything could ever resolve; its absence means the repo is not checked out on this machine. `url` is identity only, an opaque string (these remotes are scp-style and have no URL scheme). Read by the skills pack for context; the MCP server itself does not read this file.",
+    "_comment": "Repos this one is meaningfully entangled with. Declared, never inferred from disk adjacency -- ~/projects/DragonSecurity has 85 sibling directories and proximity means nothing. `path` is relative to this repo root and is the only field anything could ever resolve; its absence means the repo is not checked out on this machine. `url` is identity only, an opaque string (these remotes are scp-style and have no URL scheme). Read by the skills pack for context, and since schema v9 by the MCP server too: `consumer` and `fork-parent` edges with a resolvable `path` join this repo's buddy_recall scope once approved with `buddy-import brain allow`, bound to a hash of this block, so any edit here asks again. `distinct-project` is a never-searched 'do not confuse with' edge.",
     "repos": [
       {
         "name": "dragon-dev-buddy",
