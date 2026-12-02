@@ -2,7 +2,7 @@
 
 Notable changes to the server. Versions track `package.json`.
 
-## Unreleased
+## 2.5.0
 
 The buddy becomes a second brain. Spec, abuse cases and the reasoning behind
 each decision: `.dragon-buddy/reports/2026-12-01-spec-second-brain.md`.
