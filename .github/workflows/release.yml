@@ -162,7 +162,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24.22.3'
+          node-version: '24.23.0'
           cache: npm
 
       # Same reasoning as ci.yml: nothing in the dependency tree needs to run
