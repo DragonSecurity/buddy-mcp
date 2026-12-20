@@ -2,6 +2,24 @@
 
 Notable changes to the server. Versions track `package.json`.
 
+## 2.7.0
+
+The maintenance CLI answers to `buddy`, so the brain UI is `buddy serve`.
+
+### Added
+
+- **A `buddy` command.** The CLI that serves the brain UI and runs rescue,
+  import, backfill and the brain maintenance commands shipped only as
+  `buddy-import` — a name from its first job that stopped describing it once it
+  also served a web UI. `buddy` is the same entry point; `buddy-import` stays,
+  so scripts and hints written against it keep working. Usage and error hints
+  print whichever name you ran. `npm install -g` from the repository puts it on
+  the `PATH`; the README shows the `npx -p` form too.
+
+  The server bin is unchanged. The plugin's `npx -y github:…#semver:^2` names
+  no command, and npx resolves that to the bin named like the package, so the
+  server stays behind `buddy-mcp`; a test now pins that.
+
 ## 2.6.0
 
 `buddy_skills` takes stock of the skills that are not earning their place.

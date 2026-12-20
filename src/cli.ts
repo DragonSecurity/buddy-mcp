@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { basename } from 'node:path';
 import { backfillFromTranscripts, TRANSCRIPT_ROOT } from './backfill.js';
 import { CLAUDE_JSON, FIORA_DB, importFromFiora, rescueOriginal } from './import.js';
 import { approveRelated, BrainError, compact, indexRepos, projectRoot, purge, readRelated } from './brain.js';
@@ -6,6 +7,14 @@ import { DEFAULT_PORT, HOST, serve } from './serve.js';
 import { statePath } from './state.js';
 import { PERSONALITY_IDS } from './types.js';
 import type { PersonalityId } from './types.js';
+
+/**
+ * The name to print in usage and hints: whichever of the two bins ran this.
+ * `buddy` is the short form; `buddy-import` is the original name, kept so that
+ * scripts and docs written against it keep working. Anything else — `node
+ * dist/cli.js` from a checkout — gets the short form.
+ */
+const PROG = basename(process.argv[1] ?? '') === 'buddy-import' ? 'buddy-import' : 'buddy';
 
 function flag(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -32,7 +41,7 @@ function main(): void {
       (server) => {
         process.stdout.write(
           [
-            `buddy-mcp serve — brain UI on http://${HOST}:${port}/`,
+            `${PROG} serve — brain UI on http://${HOST}:${port}/`,
             `  reading ${statePath()}`,
             '  loopback only; open it at that exact address (other hostnames are refused)',
             '',
@@ -93,15 +102,15 @@ function main(): void {
         'buddy-mcp',
         '',
         'Usage:',
-        '  buddy-import import [--from <path>] [--personality <id>] [--force]',
-        '  buddy-import rescue [--identity <path>] [--events <path|none>]',
-        '                      [--personality <id>] [--force]',
-        '  buddy-import backfill [--dry-run] [--tolerance <seconds>] [--from <dir>]',
-        '  buddy-import serve [--port <n>]',
-        '  buddy-import brain allow [<repo>] [--yes]',
-        '  buddy-import brain purge <id> --yes',
-        '  buddy-import brain compact',
-        '  buddy-import brain index <repo>...',
+        `  ${PROG} import [--from <path>] [--personality <id>] [--force]`,
+        `  ${PROG} rescue [--identity <path>] [--events <path|none>]`,
+        `${' '.repeat(PROG.length + 10)}[--personality <id>] [--force]`,
+        `  ${PROG} backfill [--dry-run] [--tolerance <seconds>] [--from <dir>]`,
+        `  ${PROG} serve [--port <n>]`,
+        `  ${PROG} brain allow [<repo>] [--yes]`,
+        `  ${PROG} brain purge <id> --yes`,
+        `  ${PROG} brain compact`,
+        `  ${PROG} brain index <repo>...`,
         '',
         'serve    Browse the brain — search, graph, timeline — in a browser.',
         `         Loopback only (${HOST}). Never changes the buddy: browsing does`,
@@ -226,7 +235,7 @@ function brain(sub: string | undefined, args: string[]): void {
         yes
           ? 'Approved edges join recall in that repo until the block changes.'
           : 'Approving lets recall in this repo search the memories at every "would join" path above.\n' +
-              `If each path is one you expect, run: buddy-import brain allow ${target ? `${target} ` : ''}--yes`,
+              `If each path is one you expect, run: ${PROG} brain allow ${target ? `${target} ` : ''}--yes`,
         'Negative, excluded and unresolved edges are never searched.',
         '',
       );
@@ -236,7 +245,7 @@ function brain(sub: string | undefined, args: string[]): void {
 
     if (sub === 'purge') {
       const id = Number(args[0]);
-      if (!Number.isInteger(id) || id < 1) throw new BrainError('Usage: buddy-import brain purge <id> --yes');
+      if (!Number.isInteger(id) || id < 1) throw new BrainError(`Usage: ${PROG} brain purge <id> --yes`);
       if (!args.includes('--yes')) {
         throw new BrainError(`This erases memory #${id} permanently — the file and its history. Re-run with --yes.`);
       }
@@ -247,7 +256,7 @@ function brain(sub: string | undefined, args: string[]): void {
           row.source === 'claude-memory' ? '  (its file was already deleted)' : `  deleted ${row.path}`,
           erased
             ? '  index, versions, free pages and WAL erased'
-            : `  index and versions deleted, but NOT yet erased from disk: ${detail}.\n  Close other Claude Code sessions, then run: buddy-import brain compact`,
+            : `  index and versions deleted, but NOT yet erased from disk: ${detail}.\n  Close other Claude Code sessions, then run: ${PROG} brain compact`,
           '',
         ].join('\n'),
       );
@@ -263,14 +272,14 @@ function brain(sub: string | undefined, args: string[]): void {
     }
 
     if (sub === 'index') {
-      if (args.length === 0) throw new BrainError('Usage: buddy-import brain index <repo>...');
+      if (args.length === 0) throw new BrainError(`Usage: ${PROG} brain index <repo>...`);
       for (const r of indexRepos(args, now)) {
         process.stdout.write(`  ${r.ok ? 'indexed' : 'skipped'}  ${r.root}${r.problem ? ` — ${r.problem}` : ''}\n`);
       }
       return;
     }
 
-    throw new BrainError('Usage: buddy-import brain allow [<repo>] [--yes] | purge <id> --yes | compact | index <repo>...');
+    throw new BrainError(`Usage: ${PROG} brain allow [<repo>] [--yes] | purge <id> --yes | compact | index <repo>...`);
   } catch (err) {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
