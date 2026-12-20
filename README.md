@@ -262,10 +262,21 @@ nothing is written through it.
 three views:
 
 - **Search**, with version history and backlinks.
+
+  ![Search: memories matching "tenant", one open with its backlinks, and the past work that mentions it](docs/brain-ui/search.png)
+
 - **Graph:** a TheBrain-style plex, with parents above, children below and
   `[[links]]` to the side. Pending related repos appear dashed, alongside the
   `allow` command that approves them.
+
+  ![Graph: a project with You above it, its memories and two approved consumer repos below, and a distinct project to the side](docs/brain-ui/graph.png)
+
 - **Timeline** of past work.
+
+  ![Timeline: observations grouped by day, each tagged with its repo](docs/brain-ui/timeline.png)
+
+The screenshots are of a demo brain — three invented repos, their memories and
+a made-up week of work — not anyone's real one.
 
 How it is locked down:
 
