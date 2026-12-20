@@ -89,14 +89,24 @@ default branch, which means both the breaking change and work that has not been
 released yet. The caret is the only one of the three that tracks fixes *and*
 stops at the break.
 
-The maintenance commands ship in the same package, under a second binary. The
-examples further down are written as `node dist/cli.js …`, which is the
-from-source form; through npx the same commands are:
+The maintenance commands ship in the same package as the `buddy` command
+(`buddy-import` is the original name and still works). Install it once to have
+it on your `PATH`:
 
 ```sh
-npx -p 'github:DragonSecurity/buddy-mcp#semver:^2' buddy-import rescue
-npx -p 'github:DragonSecurity/buddy-mcp#semver:^2' buddy-import serve --port 8787
+npm install -g 'github:DragonSecurity/buddy-mcp#semver:^2'
+buddy serve                # the brain UI on http://127.0.0.1:8787/
 ```
+
+or run it without installing:
+
+```sh
+npx -p 'github:DragonSecurity/buddy-mcp#semver:^2' buddy serve --port 8787
+npx -p 'github:DragonSecurity/buddy-mcp#semver:^2' buddy rescue
+```
+
+Examples further down written as `node dist/cli.js …` are the same commands
+run from a checkout; installed, they are `buddy …`.
 
 ### With the dragon-dev-buddy skill pack
 
@@ -211,8 +221,8 @@ would pull your local memories into its context. Nothing declared there is
 searched until you approve it:
 
 ```sh
-buddy-import brain allow          # in the declaring repo; shows each edge's resolved path
-buddy-import brain allow --yes    # approves exactly that block
+buddy brain allow          # in the declaring repo; shows each edge's resolved path
+buddy brain allow --yes    # approves exactly that block
 ```
 
 An edge's name is whatever the config says, so decide on the path it resolves
@@ -235,8 +245,8 @@ The check is a pattern list. It is a seatbelt, not a vault.
 Erasing is yours alone:
 
 ```sh
-buddy-import brain purge <id> --yes   # file, every version, FTS tokens, VACUUM, WAL
-buddy-import brain compact            # finish the erase if another session held it up
+buddy brain purge <id> --yes   # file, every version, FTS tokens, VACUUM, WAL
+buddy brain compact            # finish the erase if another session held it up
 ```
 
 `purge` says plainly when another open session kept the text in the WAL, and
@@ -248,7 +258,7 @@ Memories are read and written only through real directories. If
 `.dragon-buddy/`, `memories/` or `.archive/` is a symlink, it is skipped, and
 nothing is written through it.
 
-**The UI.** Run `buddy-import serve` and open `http://127.0.0.1:8787/`. It has
+**The UI.** Run `buddy serve` and open `http://127.0.0.1:8787/`. It has
 three views:
 
 - **Search**, with version history and backlinks.
@@ -266,7 +276,7 @@ How it is locked down:
 - The page runs under a CSP that allows same-origin script only, and renders
   memory text strictly as text.
 
-`buddy-import brain index <repo>...` adds repos to the UI's "Everything" view
+`buddy brain index <repo>...` adds repos to the UI's "Everything" view
 without opening a session in each.
 
 ## Skills

@@ -1,6 +1,6 @@
 {
   "name": "buddy-mcp",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "private": true,
   "description": "A persistent coding companion for Claude Code, served over MCP.",
   "type": "module",
@@ -15,6 +15,7 @@
   },
   "bin": {
     "buddy-mcp": "dist/index.js",
+    "buddy": "dist/cli.js",
     "buddy-import": "dist/cli.js"
   },
   "main": "dist/index.js",
