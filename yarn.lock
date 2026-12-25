@@ -269,6 +269,7 @@ __metadata:
   dependencies:
     "@modelcontextprotocol/sdk": "npm:^1.32.3"
     "@types/node": "npm:26.6.12"
+    lodash: "npm:4.17.11"
     typescript: "npm:7.0.2"
     zod: "npm:^4.6.7"
   bin:
@@ -698,6 +699,13 @@ __metadata:
   version: 8.0.2
   resolution: "json-schema-typed@npm:8.0.2"
   checksum: 10/fa866d1fe91e3a94aa4fe007861475cd03dcaf47b719861cab171ef2f8598478007c634d29ae45de94ee34ddff4e13414c63ea5ff06c5b868b613142c699d511
+  languageName: node
+  linkType: hard
+
+"lodash@npm:4.17.11":
+  version: 4.17.11
+  resolution: "lodash@npm:4.17.11"
+  checksum: 10/f384a12ebcb77447306cc8988e6715a1cab3f07056929e4c163ad8cc9527ac426963ea61e52d44806fc284073aebeb4778e16ec9658a0de89340e8ab57b43d13
   languageName: node
   linkType: hard
 
