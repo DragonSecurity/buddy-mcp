@@ -133,19 +133,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Corepack before setup-node: package.json pins yarn 4 and the runner ships
+      # yarn 1, which refuses to run and would fail setup-node's cache lookup.
+      - run: corepack enable
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
+          cache: yarn
 
-      # --ignore-scripts: the build and tests need no lifecycle scripts, and
-      # this repo resolves 94 packages from two declared dependencies.
-      - run: npm ci --ignore-scripts
+      # Dependency lifecycle scripts are off in .yarnrc.yml: the build and tests
+      # need none, and this repo resolves 94 packages from two declared ones.
+      - run: yarn install --immutable
 
       # tsc typechecks and emits dist/, which the tests import.
-      - run: npm run build
+      - run: yarn build
 
-      - run: npm test
+      - run: yarn test
 
   github-release:
     name: Cut the GitHub release
@@ -160,14 +164,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Corepack before setup-node: package.json pins yarn 4 and the runner ships
+      # yarn 1, which refuses to run and would fail setup-node's cache lookup.
+      - run: corepack enable
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24.24.0'
-          cache: npm
+          cache: yarn
 
       # Same reasoning as ci.yml: nothing in the dependency tree needs to run
       # code at install time to produce a correct build.
-      - run: npm ci --ignore-scripts
+      - run: yarn install --immutable
 
       # tsc over the tagged source. `npm pack` further down runs `prepare`, which
       # builds again, so strictly this is a second compile of the same source and
@@ -175,7 +183,7 @@ jobs:
       # below runs against a real build before anything is packed or published,
       # because that assertion is the last chance to catch the failure that
       # matters most in this distribution model.
-      - run: npm run build
+      - run: yarn build
 
       # A consumer does not download a prebuilt tarball from a registry. They
       # clone this tag and their own npm runs `prepare`, which compiles it on
@@ -204,6 +212,10 @@ jobs:
       # own JSON rather than reconstructed from the name and version, because a
       # guess that drifts from what npm actually wrote fails at upload time on a
       # missing file, after the release has already been created.
+      #
+      # npm on purpose, though the repository itself is on yarn: consumers build
+      # this package with npm, and `yarn pack` selects a different set of files: it
+      # matches the `CHANGELOG.md` entry in `files` at any depth, npm only at the root.
       - name: Pack the tarball to attach to the release
         id: pack
         run: |

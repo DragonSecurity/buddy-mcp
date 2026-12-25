@@ -54,9 +54,9 @@
     "authorization_reference": ""
   },
   "practice": {
-    "test_command": "npm test",
-    "_test_note": "node --test test/*.test.js, running against dist/. npm run build must precede it.",
-    "build_command": "npm run build",
+    "test_command": "yarn test",
+    "_test_note": "node --test test/*.test.js, running against dist/. yarn build must precede it.",
+    "build_command": "yarn build",
     "lint_command": "",
     "_lint_note": "No linter configured. tsc strict with noUncheckedIndexedAccess is the only static gate.",
     "ci": "GitHub Actions (.github/workflows/ci.yml): build and test on Node 24 and 26, on pull_request and on push to main and renovate/**.",

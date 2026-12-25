@@ -126,11 +126,13 @@ letting it land under a plugin that has not been updated for it.
 ### From source
 
 Building from a checkout is the development path — reach for it when you are
-changing the server, not when you are using it:
+changing the server, not when you are using it. The repository uses Yarn 4, at
+the version `packageManager` in `package.json` pins; installing the released
+server, as above, still needs only npm:
 
 ```sh
-npm install
-npm run build
+yarn install
+yarn build
 claude mcp add buddy-dev --scope user -- node /absolute/path/to/buddy-mcp/dist/index.js
 ```
 
@@ -530,8 +532,8 @@ from it — stages here are level-based anyway.
 ## Development
 
 ```sh
-npm run build
-npm test     # engine, storage, skills, scoping, advice, presence, backfill, import, rescue, serve, brain, hardening, end-to-end MCP
+yarn build
+yarn test    # engine, storage, skills, scoping, advice, presence, backfill, import, rescue, serve, brain, hardening, end-to-end MCP
 ```
 
 ## Versioning and releases
