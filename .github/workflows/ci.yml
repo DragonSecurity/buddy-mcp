@@ -8,6 +8,11 @@ on:
     # checks for `ignoreTests: false` to gate the automerge on.
     branches: [main, 'renovate/**']
 
+# Read-only for every job. The test job runs the whole dependency tree's code, so
+# it gets nothing it could write with.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -15,13 +20,22 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         # node:sqlite is only usable without a flag from Node 24 onwards.
         node: ['24', '26']
     steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          disable-sudo: true
+          allowed-endpoints: api.github.com:443 github.com:443 nodejs.org:443 registry.yarnpkg.com:443 release-assets.githubusercontent.com:443 repo.yarnpkg.com:443
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Corepack before setup-node: package.json pins yarn 4 and the runner ships
       # yarn 1, which refuses to run and would fail setup-node's cache lookup.
@@ -40,3 +54,24 @@ jobs:
       - run: yarn build
 
       - run: yarn test
+
+  # The one name branch protection has to require. It needs every other job, so a
+  # job or matrix entry added later is covered without editing a ruleset. always()
+  # matters: without it a failed dependency would skip this job, and GitHub counts
+  # a skipped required check as passed.
+  green:
+    name: CI green
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

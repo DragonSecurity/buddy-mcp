@@ -29,6 +29,8 @@ concurrency:
   # be re-cut to repair it without breaking everyone who already fetched it.
   cancel-in-progress: false
 
+# harden-runner audits egress here and blocks it in ci.yml. This workflow only runs
+# on a tag, so a missing host would first show up as a half-finished release.
 jobs:
   # This runs before the test matrix rather than beside it so that a mistyped tag
   # costs fifteen seconds instead of two full Node builds, and so that every
@@ -36,12 +38,19 @@ jobs:
   version:
     name: Tag matches package.json
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.check.outputs.version }}
       prerelease: ${{ steps.check.outputs.prerelease }}
     steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+          disable-sudo: true
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           # The ancestry check below needs main's history, and the default
           # checkout of a tag is one commit deep with a shallow boundary that
           # `git merge-base` cannot see past — it would answer the question wrong
@@ -125,22 +134,32 @@ jobs:
     name: Test (Node ${{ matrix.node }})
     needs: version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         # node:sqlite is only usable without a flag from Node 24 onwards.
         node: ['24', '26']
     steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+          disable-sudo: true
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Corepack before setup-node: package.json pins yarn 4 and the runner ships
-      # yarn 1, which refuses to run and would fail setup-node's cache lookup.
+      # yarn 1, which refuses to run a project pinned to another version.
       - run: corepack enable
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
-          cache: yarn
+          # A release never reads the Actions cache: other workflow runs write to
+          # it, and a poisoned entry would ship inside a tagged artifact.
+          package-manager-cache: false
 
       # Dependency lifecycle scripts are off in .yarnrc.yml: the build and tests
       # need none, and this repo resolves 94 packages from two declared ones.
@@ -155,6 +174,7 @@ jobs:
     name: Cut the GitHub release
     needs: [version, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       # Creating a release and uploading an asset to it both write to the
       # repository. It is scoped to this job alone so that the test matrix, which
@@ -162,16 +182,25 @@ jobs:
       # was checked out from.
       contents: write
     steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+          disable-sudo: true
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Corepack before setup-node: package.json pins yarn 4 and the runner ships
-      # yarn 1, which refuses to run and would fail setup-node's cache lookup.
+      # yarn 1, which refuses to run a project pinned to another version.
       - run: corepack enable
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24.24.0'
-          cache: yarn
+          # A release never reads the Actions cache: other workflow runs write to
+          # it, and a poisoned entry would ship inside a tagged artifact.
+          package-manager-cache: false
 
       # Same reasoning as ci.yml: nothing in the dependency tree needs to run
       # code at install time to produce a correct build.
