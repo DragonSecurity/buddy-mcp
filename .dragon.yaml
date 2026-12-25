@@ -47,6 +47,16 @@ policies:
 
 baseline: .dragon-baseline.yaml
 
+# Findings carried rather than fixed. By fingerprint, so the same rule still
+# fires anywhere else.
+accept:
+  - fingerprint: 602bd18424069c488b29b9aa53a96d3b
+    reason: >-
+      False positive in src/db.ts. The call is node:sqlite's db.exec(), which
+      runs SQL and starts no shell, and the interpolated value is the integer
+      constant SCHEMA_VERSION.
+    approved_by: allanice001
+
 ignore:
   - node_modules
   - vendor

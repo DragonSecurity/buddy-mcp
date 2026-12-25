@@ -13,7 +13,7 @@ mandatory:
 critical:
   maximum_new: 0
 high:
-  maximum_new: 2
+  maximum_new: 0
 
 # Regression gate: the ratchet. This is the gate a legacy codebase can pass
 # on day one, which is why it is the one that actually gets adopted.
