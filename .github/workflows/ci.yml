@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
-          package-manager-cache: false
+          cache: yarn
 
       # Dependency lifecycle scripts are off in .yarnrc.yml: the build and tests
       # need none, and this repo resolves 94 packages from two declared ones.
