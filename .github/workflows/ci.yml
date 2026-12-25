@@ -23,16 +23,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Corepack before setup-node: package.json pins yarn 4 and the runner ships
+      # yarn 1, which refuses to run and would fail setup-node's cache lookup.
+      - run: corepack enable
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
+          cache: yarn
 
-      # --ignore-scripts: the build and tests need no lifecycle scripts, and
-      # this repo resolves 94 packages from two declared dependencies.
-      - run: npm ci --ignore-scripts
+      # Dependency lifecycle scripts are off in .yarnrc.yml: the build and tests
+      # need none, and this repo resolves 94 packages from two declared ones.
+      - run: yarn install --immutable
 
       # tsc typechecks and emits dist/, which the tests import.
-      - run: npm run build
+      - run: yarn build
 
-      - run: npm test
+      - run: yarn test
