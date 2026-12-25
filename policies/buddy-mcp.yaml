@@ -1,0 +1,23 @@
+apiVersion: dragonguard/v1
+kind: PolicyPack
+metadata:
+  name: buddy-mcp
+  description: Rules this repository adds on top of dragon-recommended.
+
+rules:
+  # The recommended pack only warns here, and only from risk 75. A dependency
+  # with a CVSS 9.8 advisory scores in the fifties when nothing proves it is
+  # reachable, so without this rule adding one passes the gate.
+  - id: new-vulnerable-dependency-with-a-fix
+    description: A change brings in a vulnerable version that already has a fix.
+    match:
+      all:
+        - finding.category == "SCA"
+        - finding.new
+        - analysis.fix_available
+        - risk.score >= 40
+    then:
+      decision: deny
+      actions: [block_merge]
+      tags: [fixable, dependency]
+      message: A fixed version exists. Take it instead of adding the vulnerable one.
